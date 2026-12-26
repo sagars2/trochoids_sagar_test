@@ -281,8 +281,7 @@ TEST_F(TrochoidTestFixture, wind_trochoid_single)
 TEST_F(DubinsTestFixture, dubins_matrix_test_random)
 {
     // Call Random Start and Goal states:
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.005, 0.01);
     std::uniform_real_distribution<> disPhi(0.0, 2.0 * M_PI);

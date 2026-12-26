@@ -40,8 +40,6 @@
 
 #include "trochoids/trochoids.h"
 
-#define M_2PI 2.0*M_PI
-
 namespace trochoids
 {
 struct XYZPsiState
@@ -56,14 +54,17 @@ double WrapTo2Pi(double a1);
 
 double WrapToPi(double a1);
 
+// Length of the path from s1 to s2, or infinity if there is none.
 double get_length(const XYZPsiState &s1,
                     const XYZPsiState &s2,
                     const double wind[],
                     double v,
                     double max_kappa);
 
-double get_length(std::vector<XYZPsiState> &path);
+double get_length(const std::vector<XYZPsiState> &path);
 
+// Both solvers append to path. They return false, leaving path unchanged, if no path is found
+// or an input is invalid: speed and curvature must be positive and every value finite.
 bool get_trochoid_path(const XYZPsiState &s1,
                         const XYZPsiState &s2,
                         std::vector<XYZPsiState> &path,

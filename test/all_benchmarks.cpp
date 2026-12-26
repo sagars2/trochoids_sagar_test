@@ -446,8 +446,7 @@ static void BM_GetTrochoid_with_classification(benchmark::State& state) {
 BENCHMARK(BM_GetTrochoid_with_classification);
 
 static void BM_Dubins_Random_Exhaustive(benchmark::State& state) {
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> disPhi(0.0, 2.0 * M_PI);
 
@@ -464,8 +463,7 @@ static void BM_Dubins_Random_Exhaustive(benchmark::State& state) {
 BENCHMARK(BM_Dubins_Random_Exhaustive);
 
 static void BM_Dubins_Random_Classification(benchmark::State& state) {
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> disPhi(0.0, 2.0 * M_PI);
 
@@ -495,8 +493,7 @@ static void BM_Dubins_a12(benchmark::State& state) {
 BENCHMARK(BM_Dubins_a12);
 
 static void BM_Dubins_a12_random(benchmark::State& state) {
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disPhi1(0.0, M_PI_2);
     std::uniform_real_distribution<> disPhi2(M_PI_2, M_PI);
     double max_kappa = 0.01;
@@ -525,8 +522,7 @@ static void BM_Dubins_a22(benchmark::State& state) {
 BENCHMARK(BM_Dubins_a22);
 
 static void BM_Dubins_a22_random(benchmark::State& state) {
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disPhi2(M_PI_2, M_PI);
     double max_kappa = 0.01;
 

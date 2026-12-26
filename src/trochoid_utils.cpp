@@ -37,6 +37,9 @@
 
 #include "trochoids/trochoid_utils.h"
 
+#include <cmath>
+#include <limits>
+
 typedef std::vector<std::tuple<double, double, double>> Path;
 
 double trochoids::WrapTo2Pi(double a1)
@@ -55,6 +58,39 @@ double trochoids::WrapToPi(double a1)
   return a1;
 }
 
+static trochoids::Trochoid make_solver(const trochoids::XYZPsiState &s1,
+                                       const trochoids::XYZPsiState &s2,
+                                       const double *wind,
+                                       double v,
+                                       double max_kappa)
+{
+    trochoids::Trochoid trochoid;
+    trochoid.problem = {{s1.x, s1.y, s1.psi}, {s2.x, s2.y, s2.psi}, {wind[0], wind[1]}, max_kappa, v};
+    return trochoid;
+}
+
+// Appends the path with altitude changing linearly over the horizontal distance
+static bool append_path(const Path &path, double z1, double z2, std::vector<trochoids::XYZPsiState> &path_out)
+{
+    if (path.empty())
+        return false;
+
+    const size_t first = path_out.size();
+    double x_prev = std::get<0>(path[0]), y_prev = std::get<1>(path[0]), travelled = 0;
+    for (const auto &[x, y, psi] : path)
+    {
+        travelled += sqrt((x - x_prev)*(x - x_prev) + (y - y_prev)*(y - y_prev));
+        path_out.push_back({x, y, travelled, psi});
+        x_prev = x;
+        y_prev = y;
+    }
+    const double slope = travelled > 0 ? (z2 - z1) / travelled : 0;
+    for (size_t i = first; i < path_out.size(); i++)
+        path_out[i].z = z1 + slope * path_out[i].z;
+    path_out.back().z = z2;
+    return true;
+}
+
 bool trochoids::get_trochoid_path_numerical(const XYZPsiState &s1,
                                             const XYZPsiState &s2,
                                             std::vector<XYZPsiState> &extended_path_out,
@@ -64,29 +100,11 @@ bool trochoids::get_trochoid_path_numerical(const XYZPsiState &s1,
                                             bool exhaustive_solve_only,
                                             double waypoint_distance)
 {
-    trochoids::Trochoid trochoid;
-    trochoid.problem.v = v;
-    trochoid.problem.wind = {wind[0], wind[1]};
-    trochoid.problem.max_kappa = max_kappa;
-    trochoid.problem.X0 = {s1.x, s1.y, s1.psi};
-    trochoid.problem.Xf = {s2.x, s2.y, s2.psi};
-    Path path = trochoid.getTrochoidNumerical(exhaustive_solve_only, waypoint_distance);
-    if (path.size() == 0)
-    {
+    if (!std::isfinite(s1.z) || !std::isfinite(s2.z))
         return false;
-    }
-    XYZPsiState new_state;
-
-    for (int i = 0; i < path.size(); i++)
-    {
-        new_state.x = std::get<0>(path[i]);
-        new_state.y = std::get<1>(path[i]);
-        new_state.psi = std::get<2>(path[i]);
-        new_state.z = s1.z + ((static_cast<double>(i)) / static_cast<double>(path.size())) * (s2.z - s1.z);
-
-        extended_path_out.push_back(new_state);
-    }
-    return true;
+    Trochoid trochoid = make_solver(s1, s2, wind, v, max_kappa);
+    return append_path(trochoid.getTrochoidNumerical(exhaustive_solve_only, waypoint_distance),
+                       s1.z, s2.z, extended_path_out);
 }
 
 // If waypoint distance is 0, then it will use the default waypoint distance
@@ -98,30 +116,10 @@ bool trochoids::get_trochoid_path(const XYZPsiState &s1,
                                 double max_kappa,
                                 double waypoint_distance)
 {
-    trochoids::Trochoid trochoid;
-    trochoid.use_trochoid_classification = true;
-    trochoid.problem.v = v;
-    trochoid.problem.wind = {wind[0], wind[1]};
-    trochoid.problem.max_kappa = max_kappa;
-    trochoid.problem.X0 = {s1.x, s1.y, s1.psi};
-    trochoid.problem.Xf = {s2.x, s2.y, s2.psi};
-    Path path = trochoid.getTrochoid(waypoint_distance);
-    if (path.size() == 0)
-    {
+    if (!std::isfinite(s1.z) || !std::isfinite(s2.z))
         return false;
-    }
-    XYZPsiState new_state;
-
-    for (int i = 0; i < path.size(); i++)
-    {
-        new_state.x = std::get<0>(path[i]);
-        new_state.y = std::get<1>(path[i]);
-        new_state.psi = std::get<2>(path[i]);
-        new_state.z = s1.z + ((static_cast<double>(i)) / static_cast<double>(path.size())) * (s2.z - s1.z);
-
-        extended_path_out.push_back(new_state);
-    }
-    return true;
+    Trochoid trochoid = make_solver(s1, s2, wind, v, max_kappa);
+    return append_path(trochoid.getTrochoid(waypoint_distance), s1.z, s2.z, extended_path_out);
 }
 
 double trochoids::get_length(const XYZPsiState &s1,
@@ -130,49 +128,21 @@ double trochoids::get_length(const XYZPsiState &s1,
                              double v,
                              double max_kappa)
 {
-    trochoids::Trochoid trochoid;
-    trochoid.use_trochoid_classification = true;
-    trochoid.problem.v = v;
-    trochoid.problem.wind = {wind[0], wind[1]};
-    trochoid.problem.max_kappa = max_kappa;
-    trochoid.problem.X0 = {s1.x, s1.y, s1.psi};
-    trochoid.problem.Xf = {s2.x, s2.y, s2.psi};
-    Path path = trochoid.getTrochoid();
-    double length(0.0);
-    //    std::cout<<path.size()<<std::endl;
-    if (path.size() == 0)
-    {
-        //        std::cout<<"pathsizezero"<<std::endl;
-        return 0.0;
-    }
-    for (int i = 0; i < path.size() - 1; i++)
-    {
-        double x = std::get<0>(path[i]);
-        double y = std::get<1>(path[i]);
-        double psi = std::get<2>(path[i]);
-        double z = s1.z + ((static_cast<double>(i)) / static_cast<double>(path.size())) * (s2.z - s1.z);
-        double x_ = std::get<0>(path[i + 1]);
-        double y_ = std::get<1>(path[i + 1]);
-        double z_ = s1.z + ((static_cast<double>(i+1)) / static_cast<double>(path.size())) * (s2.z - s1.z);
-
-        length += sqrt(pow(x_ - x, 2) + pow(y_ - y, 2) + pow(z_ - z, 2));
-    }
-    return length;
+    std::vector<XYZPsiState> path;
+    if (!get_trochoid_path(s1, s2, path, wind, v, max_kappa))
+        return std::numeric_limits<double>::infinity();
+    return get_length(path);
 }
 
-double trochoids::get_length(std::vector<XYZPsiState> &path)
+double trochoids::get_length(const std::vector<XYZPsiState> &path)
 {
     double length = 0;
-    for (int i = 0; i < path.size() - 1; i++)
+    for (size_t i = 1; i < path.size(); i++)
     {
-        double x = path[i].x;
-        double y = path[i].y;
-        double z = path[i].z;
-        double x_ = path[i + 1].x;
-        double y_ = path[i + 1].y;
-        double z_ = path[i + 1].z;
-
-        length += sqrt(pow(x_ - x, 2) + pow(y_ - y, 2) + pow(z_ - z, 2));
+        const double dx = path[i].x - path[i-1].x;
+        const double dy = path[i].y - path[i-1].y;
+        const double dz = path[i].z - path[i-1].z;
+        length += sqrt(dx*dx + dy*dy + dz*dz);
     }
     return length;
 }

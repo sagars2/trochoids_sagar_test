@@ -854,8 +854,7 @@ TEST(TestTrochoids, trochoid_compare_methods_random_analytical)
     double desired_speed = 28;
     double max_kappa = .05;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.001, 0.1);
     // std::uniform_real_distribution<> speedRange(-1000, 1000);
@@ -964,8 +963,7 @@ TEST(TestTrochoids, trochoid_compare_methods_random_wind)
     double desired_speed = 50;
     double max_kappa = .1;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.001, 0.1);
     std::uniform_real_distribution<> disWind(-35, 35);
@@ -1034,8 +1032,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_wind_varkappa)
     double desired_speed = 20;
     double max_kappa = 0.01;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> kappaRange(0.01, 0.1);
 
     trochoids::XYZPsiState start_state = {0, 0, 0, 1.5707};
@@ -1081,8 +1078,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_wind_varpos)
     double ang_rate = desired_speed/(1.0/max_kappa);
     
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     double wind[3] = {5,-5,0}; // to be edited
     trochoid.problem.wind = {wind[0], wind[1]};
@@ -1118,8 +1114,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_wind_varwind)
     trochoid.problem.v = desired_speed;
     double ang_rate = desired_speed/(1.0/max_kappa);
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disWind(-35, 35);
 
     trochoids::XYZPsiState start_state = {0, 0, 0, 1.5707};
@@ -1150,8 +1145,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_wind_var)
     double desired_speed = 20;
     double max_kappa = 0.01;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.01, 0.1);
     std::uniform_real_distribution<> disWind(-35, 35);
@@ -1217,8 +1211,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_numerical)
     double desired_speed = 28;
     double max_kappa = .05;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.001, 0.1);
     // std::uniform_real_distribution<> speedRange(-1000, 1000);
@@ -1270,8 +1263,7 @@ TEST(TestTrochoids, DISABLED_trochoid_compare_methods_random_wahoo_random)
     double desired_speed = 28;
     double max_kappa = .05;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.005, 0.01);
     // std::uniform_real_distribution<> speedRange(-1000, 1000);
@@ -1385,8 +1377,7 @@ TEST(TestTrochoidsDecimation, test_decimation_by_distance)
     double desired_speed = 28;
     double max_kappa = 0.0075;
 
-    std::random_device rd;
-    std::mt19937 gen = std::mt19937(rd());
+    std::mt19937 gen(42);
     std::uniform_real_distribution<> disRange(-1000, 1000);
     std::uniform_real_distribution<> kappaRange(0.001, 0.1);
     std::uniform_real_distribution<> disPhi(0.0, 2.0 * M_PI);
@@ -1488,6 +1479,76 @@ TEST(TestTrochoidsDecimation, test_decimation_by_distance)
     }
 }
 
+
+TEST(TestTrochoidsRegression, mirrored_headings_downwind_need_no_loop)
+{
+    const double wind[3] = {3, 0, 0};
+    for (double psi : {-0.3, -0.05, -0.001, 0.001, 0.05, 0.3})
+    {
+        std::vector<trochoids::XYZPsiState> path, path_numerical;
+        ASSERT_TRUE(trochoids::get_trochoid_path({0, 0, 0, psi}, {1000, 0, 0, -psi}, path, wind, 15, .02));
+        ASSERT_TRUE(trochoids::get_trochoid_path_numerical({0, 0, 0, psi}, {1000, 0, 0, -psi},
+                                                          path_numerical, wind, 15, .02));
+        EXPECT_LT(trochoids::get_length(path), 1010) << "psi " << psi;
+        EXPECT_LT(trochoids::get_length(path_numerical), 1010) << "psi " << psi;
+    }
+}
+
+TEST(TestTrochoidsRegression, altitude_is_linear_and_reaches_goal)
+{
+    for (double wind_x : {0.0, 3.0})
+    {
+        const double wind[3] = {wind_x, 0, 0};
+        std::vector<trochoids::XYZPsiState> path;
+        ASSERT_TRUE(trochoids::get_trochoid_path({0, 0, 100, 1}, {1000, 200, 200, 2}, path, wind, 15, .02));
+        EXPECT_DOUBLE_EQ(path.front().z, 100);
+        EXPECT_DOUBLE_EQ(path.back().z, 200);
+
+        double total = 0, travelled = 0;
+        for (size_t i = 1; i < path.size(); i++)
+            total += std::hypot(path[i].x - path[i-1].x, path[i].y - path[i-1].y);
+        for (size_t i = 1; i < path.size(); i++)
+        {
+            travelled += std::hypot(path[i].x - path[i-1].x, path[i].y - path[i-1].y);
+            ASSERT_NEAR(path[i].z, 100 + 100 * travelled / total, 1e-6);
+        }
+    }
+}
+
+TEST(TestTrochoidsRegression, empty_path_has_zero_length)
+{
+    EXPECT_EQ(trochoids::get_length(std::vector<trochoids::XYZPsiState>{}), 0);
+    EXPECT_EQ(trochoids::Trochoid::get_length({}), 0);
+}
+
+TEST(TestTrochoidsRegression, invalid_inputs_are_rejected)
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double wind[3] = {3, 0, 0}, bad_wind[3] = {nan, 0, 0};
+    const trochoids::XYZPsiState start = {0, 0, 0, 1}, goal = {500, 100, 0, 2};
+    std::vector<trochoids::XYZPsiState> path;
+    for (double bad : {0.0, -1.0, nan})
+    {
+        EXPECT_FALSE(trochoids::get_trochoid_path(start, goal, path, wind, 15, bad));
+        EXPECT_FALSE(trochoids::get_trochoid_path(start, goal, path, wind, bad, .02));
+        EXPECT_FALSE(trochoids::get_trochoid_path_numerical(start, goal, path, wind, 15, bad));
+    }
+    EXPECT_FALSE(trochoids::get_trochoid_path(start, goal, path, bad_wind, 15, .02));
+    EXPECT_FALSE(trochoids::get_trochoid_path(start, {500, 100, nan, 2}, path, wind, 15, .02));
+    EXPECT_TRUE(path.empty());
+    EXPECT_TRUE(std::isinf(trochoids::get_length(start, goal, wind, 15, 0)));
+}
+
+// Ground speed always has a downwind component here, so an upwind goal is unreachable
+TEST(TestTrochoidsRegression, wind_faster_than_vehicle)
+{
+    const double wind[3] = {20, 0, 0};
+    std::vector<trochoids::XYZPsiState> path;
+    EXPECT_FALSE(trochoids::get_trochoid_path({0, 0, 0, 1}, {-500, 100, 0, 2}, path, wind, 15, .02));
+    ASSERT_TRUE(trochoids::get_trochoid_path({0, 0, 0, 0}, {1000, 0, 0, 0}, path, wind, 15, .02));
+    for (size_t i = 1; i < path.size(); i++)
+        EXPECT_GE(path[i].x, path[i-1].x);
+}
 
 // Run all the tests that were declared with TEST()
 int main(int argc, char **argv){

@@ -38,7 +38,6 @@
 #ifndef TROCHOIDS_TROCHOIDS_H
 #define TROCHOIDS_TROCHOIDS_H
 
-#define EPSILON 1e-5
 #include <math.h>
 #include <vector>
 #include <tuple>
@@ -51,6 +50,7 @@
 
 namespace trochoids
 {
+constexpr double EPSILON = 1e-5;
 
 class Trochoid
 {
@@ -89,6 +89,8 @@ public:
                                             double psi2_trochoidal);
 
 private:
+    bool problem_is_valid() const;
+
     double func(double t, double k);
 
     double derivfunc(double t, double k);
@@ -106,10 +108,6 @@ private:
                         double &x0, double &xf,
                         double &y0, double &yf,
                         Path &final_path);
-
-    void check_roots(double &del1, double &w,
-                        double &phi1, double &F,
-                        double &root1, double &root2, int &index);
 
     std::vector<std::pair<double, double>> trochoid_classification(double x0,
                                                                     double y0,

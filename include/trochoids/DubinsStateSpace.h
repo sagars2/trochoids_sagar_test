@@ -39,7 +39,7 @@
 #define TROCHOIDS_DUBINSSTATESPACE_H
 
 #include <cassert>
-#include <iostream>
+#include <limits>
 #include <math.h>
 #include <vector>
 

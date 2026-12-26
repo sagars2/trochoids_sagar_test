@@ -37,7 +37,13 @@
 
 #include "trochoids/trochoids.h"
 
+#include <cassert>
+#include <cmath>
+#include <limits>
+
 typedef std::vector<std::tuple<double, double, double>> Path;
+
+constexpr double TWO_PI = 2.0*M_PI;
 
 int find_quadrant(double angle)
 {
@@ -282,8 +288,8 @@ std::vector<double> trochoids::Trochoid::decision_pts(double x0,
     }
     else
     {
-        del_theta1 = fmod(trochoids::WrapTo2Pi(psi1_trochoidal - theta)-M_2PI , -M_PI_2);
-        del_theta2 = fmod(trochoids::WrapTo2Pi(psi2_trochoidal - theta)-M_2PI , -M_PI_2);
+        del_theta1 = fmod(trochoids::WrapTo2Pi(psi1_trochoidal - theta)-TWO_PI , -M_PI_2);
+        del_theta2 = fmod(trochoids::WrapTo2Pi(psi2_trochoidal - theta)-TWO_PI , -M_PI_2);
     }
 
     double y_diff = yf - y0;
@@ -330,7 +336,7 @@ std::vector<std::pair<double, double>> trochoids::Trochoid::trochoid_classificat
 
         double turn_radius = (1.0/problem.max_kappa);
         double d_between_angle = NAN;
-        for (int i = 1; i < decision_points.size(); ++i)
+        for (size_t i = 1; i < decision_points.size(); ++i)
         {
             bool within_four_r = check_within_four_r(decision_points[i], decision_points[i-1], x0, y0, xf, yf);
             if (within_four_r)
@@ -408,9 +414,27 @@ std::vector<std::pair<double, double>> trochoids::Trochoid::trochoid_classificat
     return del;
 }
 
+bool trochoids::Trochoid::problem_is_valid() const
+{
+    auto finite = [](const std::vector<double> &values, size_t size)
+    {
+        return values.size() >= size &&
+            std::all_of(values.begin(), values.end(), [](double value) { return std::isfinite(value); });
+    };
+    return finite(problem.X0, 3) && finite(problem.Xf, 3) && finite(problem.wind, 2) &&
+        std::isfinite(problem.v) && problem.v > 0 &&
+        std::isfinite(problem.max_kappa) && problem.max_kappa > 0;
+}
+
 // For LSL and RSR, use analytical solution
 Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
 {
+    if (!problem_is_valid())
+        return {};
+    // The classification and the analytical solution assume the vehicle is faster than the wind
+    if (std::hypot(problem.wind[0], problem.wind[1]) >= problem.v)
+        return getTrochoidNumerical(false, waypoint_distance);
+
     this->waypoint_distance = waypoint_distance;
     // Establishing some variables
     double best_time = std::numeric_limits<double>::infinity();
@@ -438,13 +462,13 @@ Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
     }
     std::vector<std::pair<double, double>> del = trochoid_classification(x0, y0, xf, yf);
 
-    for (int g = 0; g < del.size(); g++)
+    for (size_t g = 0; g < del.size(); g++)
     {
         del1 = del[g].first;
         del2 = del[g].second;
         double t_2pi = 2 * M_PI / w;
-        phi1 = fmod(problem.X0[2] - psi_w, M_2PI);
-        phi2 = fmod(problem.Xf[2] - psi_w - del2 * 2 * M_PI, M_2PI);
+        phi1 = fmod(problem.X0[2] - psi_w, TWO_PI);
+        phi2 = fmod(problem.Xf[2] - psi_w - del2 * 2 * M_PI, TWO_PI);
         xt10 = x0 - (v / (del1 * w)) * sin(phi1);
         yt10 = y0 + (v / (del1 * w)) * cos(phi1);
         xt20 = xf - (v / (del2 * w)) * sin(phi2 + del2 * 2 * M_PI) - vw * t_2pi;
@@ -458,7 +482,7 @@ Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
             for (double k = -3; k < 3; k++)
             {
                 double alpha = atan2((yt20 - yt10),
-                                     (xt20 - xt10 + vw * (fmod(phi1 - phi2, M_2PI) + 2 * k * M_PI) /
+                                     (xt20 - xt10 + vw * (fmod(phi1 - phi2, TWO_PI) + 2 * k * M_PI) /
                                      (del2 * w)));
 
                 double t1_ = (t_2pi / (del1 * 2 * M_PI)) * (asin((vw / v) * sin(alpha)) + alpha - phi1);
@@ -466,7 +490,7 @@ Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
                 {
                     t1_ = t1_ - t_2pi*floor(t1_/t_2pi);
                 }
-                        double t2 = (t1_ + (fmod(phi1 - phi2, M_2PI) + 2 * k * M_PI)/(del2*w));
+                        double t2 = (t1_ + (fmod(phi1 - phi2, TWO_PI) + 2 * k * M_PI)/(del2*w));
                         if (t2 <= -(2 * M_PI / w) || t2 > (2 * M_PI / w))
                         {
                             continue;
@@ -477,8 +501,7 @@ Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
                         double x2t2 = (v / (del2 * w)) * sin(del2 * w * t2 + phi2) + vw * t2 + xt20;
                         double y2t2 = -(v / (del2 * w)) * cos(del2 * w * t2 + phi2) + yt20;
 
-                        if (abs(trochoids::WrapTo2Pi(atan2(y2t2 - y1t2, x2t2 - x1t2)) -
-                                trochoids::WrapTo2Pi(alpha)) > M_PI/2.0)
+                        if (std::abs(trochoids::WrapToPi(atan2(y2t2 - y1t2, x2t2 - x1t2) - alpha)) > M_PI/2.0)
                         {
                             continue;
                         }
@@ -515,6 +538,8 @@ Path trochoids::Trochoid::getTrochoid(double waypoint_distance)
 
 Path trochoids::Trochoid::getTrochoidNumerical(bool exhaustive_solve_only, double waypoint_distance)
 {
+    if (!problem_is_valid())
+        return {};
     this->waypoint_distance = waypoint_distance;
     // Establishing some variables
     std::vector<std::pair<double, double>> del;
@@ -543,7 +568,7 @@ Path trochoids::Trochoid::getTrochoidNumerical(bool exhaustive_solve_only, doubl
         return final_path;
     }
 
-    for (int g=0; g < del.size(); g++)
+    for (size_t g = 0; g < del.size(); g++)
     {
         del1 = del[g].first;
         del2 = del[g].second;
@@ -634,7 +659,7 @@ Path trochoids::Trochoid::get_path(double t1, double t2)
 double trochoids::Trochoid::get_length(Path path)
 {
     double length(0.0);
-    for (int i=0; i < path.size()-1; i++)
+    for (size_t i = 0; i + 1 < path.size(); i++)
     {
         // Compute the euclidean distance between two paths
         double dx = std::get<0>(path[i+1]) - std::get<0>(path[i]);
@@ -670,9 +695,8 @@ void trochoids::Trochoid::exhaustive_numerical_solve(double &del1, double &del2,
         auto last = std::unique(t1.begin(), t1.end(), [](double l, double r)
                                 { return std::abs(l - r) < EPSILON; });
         t1.erase(last, t1.end());
-        for (int i = 0; i < t1.size(); i++)
+        for (size_t i = 0; i < t1.size(); i++)
         {
-            double var = func(t1[i], k);
             double t2 = (del1 / del2) * t1[i] + ((trochoids::WrapTo2Pi(phi1 - phi2) + 2 * k * M_PI) / (del2 * w));
             if (t2 <= -t_2pi || t2 > t_2pi)
                 continue;
@@ -683,12 +707,10 @@ void trochoids::Trochoid::exhaustive_numerical_solve(double &del1, double &del2,
             double y2t2 = -(v / (del2 * w)) * cos(del2 * w * t2 + phi2) + yt20;
 
             double alpha = atan2(v * sin(del1 * w * t1[i] + phi1), v * cos(del1 * w * t1[i] + phi1) + vw);
-            if (abs(trochoids::WrapTo2Pi(atan2(y2t2 - y1t2, x2t2 - x1t2)) - trochoids::WrapTo2Pi(alpha)) > M_PI_2)
+            if (std::abs(trochoids::WrapToPi(atan2(y2t2 - y1t2, x2t2 - x1t2) - alpha)) > M_PI_2)
             {
                 continue;
             }
-            double xt1dot = v*cos(del1*w*t1[i] + phi1) + vw;
-            double yt1dot = v*sin(del1*w*t1[i] + phi1);
             double xt2dot = v*cos(del2*w*t2 + phi2) + vw;
             double yt2dot = v*sin(del2*w*t2 + phi2);
 
@@ -728,11 +750,6 @@ void trochoids::Trochoid::dubins_solve(double &phi1, double &phi2,
     s_state.y = 0;
     s_state.theta = start.theta;
 
-    std::vector<double> t1;
-    t1.push_back(0.0);
-    t1.push_back(dubins_path.length_[0]/dubins_path.length());
-    t1.push_back((dubins_path.length_[0] + dubins_path.length_[1])/dubins_path.length());
-
     std::vector<double> arr1;
     arr1.push_back(dubins_path.length_[0]);
     arr1.push_back(dubins_path.length_[1]);
@@ -740,7 +757,6 @@ void trochoids::Trochoid::dubins_solve(double &phi1, double &phi2,
 
     for (unsigned int i = 0; i < 3; ++i)
     {
-        double t_s = t1[i];
         double seg_length_in_radians = arr1[i];
         double step_size_in_rad = M_PI/180.0;
 
@@ -852,18 +868,6 @@ void trochoids::Trochoid::dubins_solve(double &phi1, double &phi2,
     }
 
     final_path = temp_path;
-}
-
-void trochoids::Trochoid::check_roots(double &del1, double &w,
-                                      double &phi1, double &F,
-                                      double &root1, double &root2, int &index)
-{
-    if (abs(E*cos(del1*w*root2+phi1) + F*sin(del1*w*root2+phi1)-G) > 0.1 ||
-        abs(E*cos(del1*w*root1+phi1) + F*sin(del1*w*root1+phi1)-G) > 0.1)
-        throw std::runtime_error("Not a root!");
-
-    if (index == -1 && root1 >= 0.0 && root2 >= 0.0)
-        throw std::runtime_error("Caught case where less than -1 works");
 }
 
 double trochoids::Trochoid::func(double t, double k)

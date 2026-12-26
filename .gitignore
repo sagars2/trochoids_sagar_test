@@ -23,3 +23,10 @@ __pycache__
 *.png
 !img/*.png
 *.svg
+
+# Workspace build output
+/ros1_ws/*
+/ros2_ws/*
+!/ros1_ws/src
+!/ros2_ws/src
+/ros1_ws/src/CMakeLists.txt

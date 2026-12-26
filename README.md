@@ -1,4 +1,4 @@
-![workflow status badge](https://github.com/castacks/trochoids/actions/workflows/ci-tests.yml/badge.svg)
+![workflow status badge](https://github.com/sagars2/trochoids_sagar_test/actions/workflows/ci-tests.yml/badge.svg)
 # Time-Optimal Path Planning in a Constant Wind for Uncrewed Aerial Vehicles using Dubins Set Classification 
 
 This repository contains code for the paper
@@ -15,44 +15,62 @@ Time-optimal path planning in high winds for a turning-rate constrained UAV is a
 
 
 ## Prerequisites
-* Ubuntu 18.04 or 20.04
-* ROS Melodic or Noetic 
+* A C++17 compiler and CMake 3.16+
+* ROS 1 Noetic (Ubuntu 20.04) or ROS 2 Jazzy (Ubuntu 24.04). ROS is optional: without it, the library builds as plain CMake.
+* GoogleTest, and optionally Google Benchmark: `sudo apt-get install libgtest-dev libbenchmark-dev`
 * Python 3.6+ (For visualizations)
-* Google Benchmark (For benchmarks)
-    * `sudo apt-get install libbenchmark-dev`
 
 ### Building and Installation
 
-Clone this repo in your catkin workspace or create a new workspace like in the following:
+The repo contains one workspace per ROS version. Both link to the package files at the root of the repo, so there is only one copy of the code.
 
 ```bash
-mkdir -p ~/trochoids_ws/src
-cd  ~/trochoids_ws/src
-git clone git@github.com:castacks/trochoids.git
-cd ../
-catkin build
+git clone git@github.com:sagars2/trochoids_sagar_test.git
+cd trochoids_sagar_test
 ```
 
-### Building and Running Unit Tests
+| | ROS 1 | ROS 2 |
+|---|---|---|
+| Workspace | `cd ros1_ws` | `cd ros2_ws` |
+| Build | `catkin build` | `colcon build` |
+| Source | `source devel/setup.bash` | `source install/setup.bash` |
+| Test | `roslaunch trochoids unit_test.launch` | `colcon test && colcon test-result --verbose` |
 
-To build the unit tests and run them (optional), run the following command:
+To use the library from another package, add `<depend>trochoids</depend>` to its `package.xml` and link it in `CMakeLists.txt`:
+
+```cmake
+# ROS 1
+find_package(catkin REQUIRED COMPONENTS trochoids)
+include_directories(${catkin_INCLUDE_DIRS})
+target_link_libraries(my_target ${catkin_LIBRARIES})
+
+# ROS 2 or plain CMake
+find_package(trochoids REQUIRED)
+target_link_libraries(my_target trochoids::trochoids)
+```
+
+### macOS (Apple Silicon)
+
+The library and its tests build natively, without ROS:
 
 ```bash
-catkin build --make-args tests
+brew install cmake googletest
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/homebrew
+cmake --build build
+ctest --test-dir build
 ```
 
-Source the workspace.
+`CMAKE_PREFIX_PATH` makes CMake use Homebrew's GoogleTest rather than, for example, one from Conda. To build only the library, add `-DBUILD_TESTING=OFF`. For benchmarks, also install `google-benchmark`.
 
-```bash
-source devel/setup.bash # devel/setup.zsh if using zsh
-```
-And then launch the unit tests with
+The ROS workspaces do not build natively on macOS; use Docker.
 
-```bash
-roslaunch trochoids unit_test.launch
-```
+### Checking both ROS versions in Docker
 
-This will run all the unit tests contained in unit_test_trochoid.cpp and unit_test_trochoid_classification.cpp. Examples of code usage can be found in the unit tests or in the following section.
+`tools/dev/check.sh` builds and tests both workspaces in Docker, on Linux or macOS. It also runs the sanitizers, lint and a speed comparison.
+
+### Unit Tests
+
+The test commands above run all the unit tests contained in unit_test_trochoids.cpp and unit_test_trochoid_classification.cpp. Examples of code usage can be found in the unit tests or in the following section.
 
 ## Usage
 
@@ -67,6 +85,11 @@ The main function for the trochoid solver is `get_trochoid_path()`. This functio
 
 
 If there is no wind, it solves for the path using a Dubins path, and if there is wind it uses a trochoidal path. 
+
+### Limits
+
+* With wind, only turn-straight-turn paths are considered, so a turn-turn-turn path could be faster when the goal is within about four turning radii.
+* If the wind is as fast as the vehicle or faster, some goals are unreachable and the solver returns `false`. It also returns `false` for a speed or curvature that is not positive, or any value that is not finite.
 
 ### Simple Example
 ```cpp

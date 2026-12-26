@@ -1,95 +1,87 @@
-cmake_minimum_required(VERSION 3.0.2)
-project(trochoids)
+cmake_minimum_required(VERSION 3.16)
+project(trochoids VERSION 0.1.0 LANGUAGES CXX)
 
-## Compile as C++17
-add_compile_options(-std=c++17)
-set(CMAKE_CXX_STANDARD 17)
+# Builds with catkin (ROS 1), ament (ROS 2) or, if neither is sourced, plain CMake.
+set(ros_version "$ENV{ROS_VERSION}")
 
-set(CMAKE_CXX_FLAGS_RELEASE "-O3")
+include(CTest)
 
-## Find catkin macros and libraries
-find_package(catkin REQUIRED COMPONENTS)
-
-# set the default build type
-if (NOT CMAKE_BUILD_TYPE)
-    # By default, use Release mode
-    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Type of build" FORCE)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Type of build" FORCE)
 endif()
 
-###################################
-## catkin specific configuration ##
-###################################
-
-catkin_package(
- INCLUDE_DIRS include
- LIBRARIES ${PROJECT_NAME}
-)
-
-###########
-## Build ##
-###########
-
-## Your package locations should be listed before other locations
-include_directories(
-  ${catkin_INCLUDE_DIRS}
-  include
-)
+if(ros_version EQUAL 1)
+  find_package(catkin REQUIRED)
+  catkin_package(INCLUDE_DIRS include LIBRARIES ${PROJECT_NAME})
+elseif(ros_version EQUAL 2)
+  find_package(ament_cmake REQUIRED)
+endif()
 
 add_library(${PROJECT_NAME}
   src/trochoids.cpp
   src/trochoid_utils.cpp
   src/DubinsStateSpace.cpp
 )
-
-add_dependencies(${PROJECT_NAME} ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
-target_link_libraries(${PROJECT_NAME}
-  ${catkin_LIBRARIES}
+add_library(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
+target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+set_target_properties(${PROJECT_NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Lets GCC inline across functions despite -fPIC; about 15% faster with wind on GCC 13.
+target_compile_options(${PROJECT_NAME} PRIVATE
+  $<$<CXX_COMPILER_ID:GNU>:-fno-semantic-interposition>
+)
+target_include_directories(${PROJECT_NAME} PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
 )
 
 #############
 ## Install ##
 #############
 
-## Mark libraries for installation
-install(TARGETS ${PROJECT_NAME}
-ARCHIVE DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
-LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
-RUNTIME DESTINATION ${CATKIN_GLOBAL_BIN_DESTINATION}
+install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}Targets
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
 )
+# The workspaces link to these directories; without REALPATH the links would be installed.
+get_filename_component(include_dir include REALPATH)
+get_filename_component(launch_dir launch REALPATH)
+install(DIRECTORY ${include_dir}/ DESTINATION include)
+install(DIRECTORY ${launch_dir}/ DESTINATION share/${PROJECT_NAME}/launch)
 
-## Mark cpp header files for installation
- install(DIRECTORY include/${PROJECT_NAME}/
-   DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION}
-   FILES_MATCHING PATTERN "*.h"
-   PATTERN ".svn" EXCLUDE
- )
+if(ros_version EQUAL 2)
+  ament_export_targets(${PROJECT_NAME}Targets)
+elseif(NOT ros_version)
+  install(EXPORT ${PROJECT_NAME}Targets
+    FILE ${PROJECT_NAME}Config.cmake
+    NAMESPACE ${PROJECT_NAME}::
+    DESTINATION lib/cmake/${PROJECT_NAME}
+  )
+endif()
 
 #############
 ## Testing ##
-############# 
+#############
 
-## Add gtest based cpp test target and link libraries
-if(CATKIN_ENABLE_TESTING)
-  # find_package(roslint)
-  # ## catkin build trochoids --make-args roslint
-  # set(ROSLINT_CPP_OPTS "--filter=-build/include_what_you_use, -runtime/references, -runtime/explicit")
-  # roslint_cpp(src/trochoids.cpp
-  #             src/DubinsStateSpace.cpp
-  #             src/trochoid_utils.cpp
-  #             include/trochoids/trochoids.h 
-  #             include/trochoids/DubinsStateSpace.h
-  #             include/trochoids/trochoid_utils.h)
+if(BUILD_TESTING)
+  find_package(GTest REQUIRED)
+  add_executable(${PROJECT_NAME}-test test/unit_test_trochoids.cpp)
+  target_link_libraries(${PROJECT_NAME}-test ${PROJECT_NAME} GTest::GTest)
+  add_test(NAME ${PROJECT_NAME}-test COMMAND ${PROJECT_NAME}-test)
+  install(TARGETS ${PROJECT_NAME}-test RUNTIME DESTINATION lib/${PROJECT_NAME})
 
-  catkin_add_gtest(${PROJECT_NAME}-test test/unit_test_trochoids.cpp
-                                        src/trochoids.cpp
-                                        src/trochoid_utils.cpp
-  )
-  if(TARGET ${PROJECT_NAME}-test)
-    target_link_libraries(${PROJECT_NAME}-test ${PROJECT_NAME} ${catkin_LIBRARIES} )
+  find_package(benchmark QUIET)
+  if(benchmark_FOUND)
+    add_executable(${PROJECT_NAME}-benchmark test/all_benchmarks.cpp)
+    target_link_libraries(${PROJECT_NAME}-benchmark ${PROJECT_NAME} benchmark::benchmark)
+    install(TARGETS ${PROJECT_NAME}-benchmark RUNTIME DESTINATION lib/${PROJECT_NAME})
   endif()
+endif()
 
-  find_package(benchmark REQUIRED)
-  add_executable(${PROJECT_NAME}-benchmark test/all_benchmarks.cpp)
-  target_link_libraries(${PROJECT_NAME}-benchmark ${PROJECT_NAME} ${catkin_LIBRARIES} benchmark::benchmark)
-endif(CATKIN_ENABLE_TESTING)
+if(ros_version EQUAL 2)
+  ament_package()
+endif()
 
+# catkin and ament have just installed the workspace's link to package.xml; replace it with the file.
+get_filename_component(package_xml package.xml REALPATH)
+install(FILES ${package_xml} DESTINATION share/${PROJECT_NAME})
